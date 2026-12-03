@@ -55,13 +55,4 @@ Layout: one VS project per idea in this solution. Reuse `ShaderClass`, `VAO`, `V
 | 12 | **Hologram / Dissolve FX** | Load a glTF model; effects on keys: hologram (scanlines + edge glow + flicker), noise dissolve with glowing edge, toon. |
 | 13 | **Shader Showcase (capstone)** | One app: orbit camera around a loaded model, number keys switch shading mode — Flat, Phong, Toon, Normals view, UV view, Hologram, Dissolve. Pulls together Tiers 0–3 and works as the main portfolio piece. |
 
----
 
-## Portfolio checklist (per project)
-- Short GIF/video (10–15 s) — record with OBS or ShareX.
-- README: 1 screenshot, controls, "what I learned" in 3 bullets, the key shader snippet.
-- Push the whole solution to GitHub; keep `x64/` and `.vs/` out with a `.gitignore`.
-
-## After the course → next roadmap
-Come back once OpenGL(self) reaches Model Loading. Next roadmap will cover framebuffers & post-processing,
-shadow mapping, normal mapping, skybox/cubemaps, instancing, raymarching, and compute shaders.
