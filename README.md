@@ -9,11 +9,12 @@ See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full roadmap.
 
 | # | Project | Technique | Status |
 |---|---------|-----------|--------|
-| 01 | [Waving Flag](01_WavingFlag) | Interactive cloth sim: Verlet particles on a grid mesh, wind, 3D lighting. Waves on its own; grab and drag it, hover to dent it | In progress |
-| 02 | Flashlight Reveal | Mouse-driven fragment mask | Planned |
-| 03 | Scene Transitions | Multi-texture blending, noise dissolve | Planned |
-| 04 | Sprite Sheet Animator | UV offset/scale animation | Planned |
-| 05 | Click Ripples | UV distortion from uniform arrays | Planned |
+| 01 | [Waving Flag](01_WavingFlag) | Grid mesh + `sin()` wave in the vertex shader, fold shading from the wave's slope | Done |
+| 02 | [Flag Cloth Sim](02_FlagClothSim) | Interactive cloth: Verlet particles on the flag's grid, gusting wind, 3D camera + Phong lighting. Waves on its own; hover to dent it, left-drag to grab it (in progress) | In progress |
+| 03 | Flashlight Reveal | Mouse-driven fragment mask | Planned |
+| 04 | Scene Transitions | Multi-texture blending, noise dissolve | Planned |
+| 05 | Sprite Sheet Animator | UV offset/scale animation | Planned |
+| 06 | Click Ripples | UV distortion from uniform arrays | Planned |
 
 Tiers 1–3 (3D, lighting, model loading) are listed in the plan.
 
@@ -22,6 +23,8 @@ Tiers 1–3 (3D, lighting, model loading) are listed in the plan.
 1. Open `Shader Personal Projects.sln` in Visual Studio 2022.
 2. Pick a project → **Set as Startup Project**, configuration **Debug | x64**.
 3. Run (F5). All libraries are bundled in `dependencies/`, so nothing else needs installing.
+
+Run **02 Flag Cloth Sim** in **Release**: the cloth sim does ~120 steps × 30 passes a second, which the unoptimized Debug build can't keep up with (~3 FPS). The title bar shows FPS and frame time.
 
 ## Layout
 
