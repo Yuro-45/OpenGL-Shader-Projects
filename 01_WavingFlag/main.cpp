@@ -7,6 +7,7 @@
 #include<glm/glm/gtc/type_ptr.hpp>
 #include<cassert>
 #include<algorithm>
+#include<cstdio>
 
 #include"ShaderClass.h"
 #include"VAO.h"
@@ -271,6 +272,8 @@ int main()
 
 	float lastTime = (float)glfwGetTime();
 	float acc = 0.0f;   // time not yet simulated
+	float fpsTimer = 0.0f;   // FPS counter: frames counted over ~0.5 s, shown in the title bar
+	int fpsFrames = 0;
 
 #pragma region RenderLoop
 	while (!glfwWindowShouldClose(window))
@@ -287,6 +290,16 @@ int main()
 		float now = (float)glfwGetTime();
 		acc += std::min(now - lastTime, 0.05f);   // cap: a stall (window drag) doesn't explode the sim
 		lastTime = now;
+		fpsFrames++;
+		if (now - fpsTimer >= 0.5f)
+		{
+			float fps = fpsFrames / (now - fpsTimer);
+			char title[64];
+			snprintf(title, sizeof(title), "Waving Flag | %.0f FPS | %.2f ms", fps, 1000.0f / fps);
+			glfwSetWindowTitle(window, title);
+			fpsTimer = now;
+			fpsFrames = 0;
+		}
 		while (acc >= dt)
 		{
 			StepCloth(particles, links, indices, dt, glm::vec3(0.0f), -1, glm::vec3(0.0f));
