@@ -126,7 +126,7 @@ void InitCloth(const std::vector<GLfloat>& gridVerts, int cols, int rows, std::v
 		}
 }
 
-// One physics step. weightIdx / weightDir are unused until Task 4.
+// One physics step.
 void StepCloth(std::vector<Particle>& particles, const std::vector<Link>& links,
 	const std::vector<GLuint>& indices, float dt, glm::vec3 wind,
 	int weightIdx, glm::vec3 weightDir)
@@ -144,6 +144,19 @@ void StepCloth(std::vector<Particle>& particles, const std::vector<Link>& links,
 		glm::vec3 n = cr / len;
 		glm::vec3 f = n * glm::dot(n, wind) * 1.2f;
 		accel[a] += f; accel[b] += f; accel[c] += f;
+	}
+
+	// hover weight: push particles near the cursor away from the camera, strongest in the middle
+	if (weightIdx >= 0)
+	{
+		glm::vec3 center = particles[weightIdx].pos;
+		for (size_t k = 0; k < particles.size(); k++)
+		{
+			float d = glm::length(particles[k].pos - center);
+			if (d >= 0.15f) continue;
+			float t = d / 0.15f;                          // 0 at the center, 1 at the edge
+			accel[k] += weightDir * 30.0f * (1.0f - t * t);
+		}
 	}
 
 	// 1. move: velocity is just how far it moved last step (times 0.99 damping)
@@ -195,6 +208,43 @@ void FillRenderVerts(const std::vector<Particle>& particles, const std::vector<G
 	}
 }
 
+// Ray from the camera through the mouse cursor, in world space.
+void CursorRay(GLFWwindow* window, const glm::mat4& view, const glm::mat4& proj,
+	glm::vec3& origin, glm::vec3& dir)
+{
+	double mx, my;
+	glfwGetCursorPos(window, &mx, &my);              // window coords, y goes DOWN
+	int winW, winH;
+	glfwGetWindowSize(window, &winW, &winH);         // scale to framebuffer pixels (high-DPI safe)
+	float x = (float)mx * fbWidth / winW;
+	float y = fbHeight - (float)my * fbHeight / winH;   // flip: GL's y goes UP
+
+	glm::vec4 viewport(0.0f, 0.0f, (float)fbWidth, (float)fbHeight);
+	glm::vec3 nearP = glm::unProject(glm::vec3(x, y, 0.0f), view, proj, viewport);  // on the near plane
+	glm::vec3 farP = glm::unProject(glm::vec3(x, y, 1.0f), view, proj, viewport);  // on the far plane
+	origin = nearP;
+	dir = glm::normalize(farP - nearP);
+}
+
+// Particle under the cursor: within 0.08 of the ray, nearest to the camera. -1 = none.
+int PickParticle(const std::vector<Particle>& particles, glm::vec3 origin, glm::vec3 dir,
+	float& hitT)
+{
+	int best = -1;
+	for (size_t k = 0; k < particles.size(); k++)
+	{
+		glm::vec3 toP = particles[k].pos - origin;
+		float t = glm::dot(toP, dir);                // how far along the ray
+		if (t <= 0.0f) continue;                     // behind the camera
+		float dist = glm::length(toP - dir * t);     // how far off the ray
+		if (dist < 0.08f && (best < 0 || t < hitT))  // smallest t = front layer wins
+		{
+			best = (int)k;
+			hitT = t;
+		}
+	}
+	return best;
+}
 #pragma endregion
 
 int main()
@@ -282,6 +332,8 @@ int main()
 	GLint camMatrixLoc = glGetUniformLocation(shaderProgram.ID, "camMatrix");
 	GLint camPosLoc = glGetUniformLocation(shaderProgram.ID, "camPos");
 	GLint lightPosLoc = glGetUniformLocation(shaderProgram.ID, "lightPos");
+	GLint hoverPosLoc = glGetUniformLocation(shaderProgram.ID, "hoverPos");
+	GLint hoverRadiusLoc = glGetUniformLocation(shaderProgram.ID, "hoverRadius");
 #pragma endregion
 
 	float lastTime = (float)glfwGetTime();
@@ -302,6 +354,10 @@ int main()
 		glm::mat4 proj = glm::perspective(glm::radians(45.0f), (float)fbWidth / fbHeight, 0.1f, 100.0f);
 
 		float now = (float)glfwGetTime();
+		glm::vec3 rayOrigin, rayDir;
+		CursorRay(window, view, proj, rayOrigin, rayDir);
+		float hitT = 0.0f;
+		int hover = PickParticle(particles, rayOrigin, rayDir, hitT);
 		acc += std::min(now - lastTime, 0.05f);   // cap: a stall (window drag) doesn't explode the sim
 		lastTime = now;
 		fpsFrames++;
@@ -317,7 +373,7 @@ int main()
 		while (acc >= dt)
 		{
 			glm::vec3 wind(6.0f + 3.0f * sin(now * 0.7f), 0.0f, 1.5f * sin(now * 1.9f));   // gusts
-			StepCloth(particles, links, indices, dt, wind, -1, glm::vec3(0.0f));
+			StepCloth(particles, links, indices, dt, wind, hover, rayDir);
 			acc -= dt;
 		}
 		FillRenderVerts(particles, vertices, indices, renderVerts);
@@ -332,6 +388,10 @@ int main()
 		glUniformMatrix4fv(camMatrixLoc, 1, GL_FALSE, glm::value_ptr(proj * view));
 		glUniform3fv(camPosLoc, 1, glm::value_ptr(camPos));
 		glUniform3fv(lightPosLoc, 1, glm::value_ptr(lightPos));
+
+		glm::vec3 hoverPos = hover >= 0 ? particles[hover].pos : glm::vec3(0.0f);
+		glUniform3fv(hoverPosLoc, 1, glm::value_ptr(hoverPos));
+		glUniform1f(hoverRadiusLoc, hover >= 0 ? 0.15f : 0.0f);   // 0 = no spot
 
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
