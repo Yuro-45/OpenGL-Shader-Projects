@@ -9,7 +9,7 @@ See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full roadmap.
 
 | # | Project | Technique | Status |
 |---|---------|-----------|--------|
-| 01 | [Waving Flag](01_WavingFlag) | Grid mesh + vertex shader displacement | In progress |
+| 01 | [Waving Flag](01_WavingFlag) | Interactive cloth sim: Verlet particles on a grid mesh, wind, 3D lighting. Waves on its own; grab and drag it, hover to dent it | In progress |
 | 02 | Flashlight Reveal | Mouse-driven fragment mask | Planned |
 | 03 | Scene Transitions | Multi-texture blending, noise dissolve | Planned |
 | 04 | Sprite Sheet Animator | UV offset/scale animation | Planned |

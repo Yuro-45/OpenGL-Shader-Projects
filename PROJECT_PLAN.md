@@ -17,13 +17,21 @@ Layout: one VS project per idea in this solution. Reuse `ShaderClass`, `VAO`, `V
 
 | # | Project | What it is | Uses | New GLSL bits |
 |---|---------|-----------|------|---------------|
-| 1 | **Waving Flag** | Your college flag, but as a subdivided grid mesh that waves in the vertex shader, textured with a flag image. | Grid mesh generated in C++ + EBO, `time` uniform, texture | `sin()` in vertex shader |
+| 1 | **Waving Flag (cloth sim)** | Your college flag as a subdivided, textured grid mesh. Stage 1: waves with `sin()` in the vertex shader. Stage 2: becomes a cloth simulator that still waves in the wind but can be played with. Left-drag grabs and stretches it; hovering acts as a weight that pushes a dent into it. See details below. | Grid mesh generated in C++ + EBO, texture, CPU Verlet particles, `glBufferSubData` | Stage 1: `sin()` in vertex shader. Stage 2: normals + ambient/diffuse/specular lighting |
 | 2 | **Flashlight Reveal** | Dark screen; a soft circle of light follows the mouse and reveals a hidden image. Make it a mini "find the hidden object" game (press key when found). | Your mouse → NDC code as a `vec2 mouse` uniform, texture | `distance()`, `smoothstep()` |
 | 3 | **Scene Transitions** | Two textures; keys trigger game-style transitions: fade, wipe, circle iris, noise dissolve. | 2 texture units (`tex0`, `tex1`), `progress` uniform driven by time | `mix()`, `step()`, sampling a noise texture |
 | 4 | **Sprite Sheet Animator** | Load a sprite sheet, play a flipbook animation, arrow keys switch rows (idle/run/jump), +/- changes speed. | UV offset/scale uniforms, `GL_NEAREST` filtering, alpha blending | `floor()`, `fract()` |
 | 5 | **Click Ripples** | Click anywhere on an image → water ripples spread from that point and fade out. Up to 8 ripples at once. | Mouse click → uniform array of (pos, startTime) | UV distortion with `sin(dist * k - time)` |
 
 **Start with #1** — it builds directly on your flag classwork and is a good first GIF for the portfolio.
+
+### #1 stage 2: cloth simulator
+Still a waving flag, and you can also play with it.
+- **Sim (CPU):** each grid vertex is a Verlet particle. Links join neighbours and diagonals, with about 10 relaxation passes per step. The left column is pinned to the pole. Gravity and a changing wind force replace the shader `sin()` wave. Fixed timestep.
+- **Rendering:** vertex = pos + normal + uv. Normals are recomputed on the CPU every frame and the vertex buffer is re-uploaded with `glBufferSubData`. Fixed angled perspective camera (`glm::lookAt` + `glm::perspective`), depth test on, ambient + diffuse + specular lighting, both sides of the cloth lit.
+- **Mouse:** `glm::unProject` makes a ray from the cursor, and the particle closest to it is the one under the cursor. Hovering pushes nearby particles away from the camera (a dent, with a marker at the cursor). Left-drag moves the grabbed particle across a camera-facing plane.
+- **Left out until needed:** bending links, tearing, self-collision.
+- This pulls in camera and lighting ideas from Tiers 1–2 early, all still from the course and college work.
 
 ---
 
