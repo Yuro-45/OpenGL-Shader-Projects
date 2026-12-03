@@ -5,6 +5,8 @@
 #include<glm/glm/glm.hpp>
 #include<glm/glm/gtc/matrix_transform.hpp>
 #include<glm/glm/gtc/type_ptr.hpp>
+#include<cassert>
+#include<algorithm>
 
 #include"ShaderClass.h"
 #include"VAO.h"
@@ -12,11 +14,20 @@
 #include"EBO.h"
 #include"Texture.h"
 
+#pragma region GlobalVariables
 const int WIDTH = 800;
 const int HEIGHT = 800;
+const int COLS = 40;   // grid size, used by BuildGrid and InitCloth
+const int ROWS = 25;
 
 bool wireframe = false;
 
+struct Particle { glm::vec3 pos, prev; bool pinned; };   // prev = where it was last step (Verlet)
+struct Link { int a, b; float rest; };                  // keeps particles a and b `rest` apart
+
+#pragma endregion
+
+#pragma region Functions
 void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods)
 {
 	if (action != GLFW_PRESS) return;
@@ -76,12 +87,93 @@ void BuildGrid(int cols, int rows, float width, float height, std::vector<GLfloa
 	}
 }
 
+void InitCloth(const std::vector<GLfloat>& gridVerts, int cols, int rows, std::vector<Particle>& particles, std::vector<Link>& links)
+{
+	for (size_t k = 0; k < gridVerts.size(); k += 5)
+	{
+		glm::vec3 p(gridVerts[k], gridVerts[k + 1], gridVerts[k + 2]);
+		int i = (int)(k / 5) % (cols + 1);           // column index
+		particles.push_back({ p, p, i == 0 });       // left column is nailed to the pole
+	}
 
+	auto addLink = [&](int a, int b)
+		{
+			links.push_back({ a, b, glm::length(particles[a].pos - particles[b].pos) });
+		};
+	for (int j = 0; j <= rows; j++)
+		for (int i = 0; i <= cols; i++)
+		{
+			int id = j * (cols + 1) + i;
+			if (i < cols) addLink(id, id + 1);                 // right
+			if (j < rows) addLink(id, id + cols + 1);          // up
+			if (i < cols && j < rows)
+			{
+				addLink(id, id + cols + 2);                    // diagonal /
+				addLink(id + 1, id + cols + 1);                // other diagonal
+			}
+		}
+}
 
+// One physics step. wind / weightIdx / weightDir are unused until Tasks 3 and 4.
+void StepCloth(std::vector<Particle>& particles, const std::vector<Link>& links,
+	const std::vector<GLuint>& indices, float dt, glm::vec3 wind,
+	int weightIdx, glm::vec3 weightDir)
+{
+	const glm::vec3 gravity(0.0f, -9.8f, 0.0f);
 
+	// 1. move: velocity is just how far it moved last step (times 0.99 damping)
+	for (Particle& p : particles)
+	{
+		if (p.pinned) continue;
+		glm::vec3 vel = (p.pos - p.prev) * 0.99f;
+		p.prev = p.pos;
+		p.pos += vel + gravity * dt * dt;
+	}
+
+	// 2. pull stretched links back to their rest length
+	for (int pass = 0; pass < 30; pass++)
+		for (const Link& l : links)
+		{
+			Particle& a = particles[l.a];
+			Particle& b = particles[l.b];
+			glm::vec3 d = b.pos - a.pos;
+			float len = glm::length(d);
+			if (len <= l.rest) continue;               // cloth can fold, only stretch is fixed
+			glm::vec3 fix = d * (len - l.rest) / len;
+			if (a.pinned)      b.pos -= fix;
+			else if (b.pinned) a.pos += fix;
+			else { a.pos += fix * 0.5f; b.pos -= fix * 0.5f; }
+		}
+}
+
+// Rebuild the GPU vertex data: pos + smooth normal + uv.
+void FillRenderVerts(const std::vector<Particle>& particles, const std::vector<GLfloat>& gridVerts, const std::vector<GLuint>& indices, std::vector<GLfloat>& renderVerts)
+{
+	std::vector<glm::vec3> normals(particles.size(), glm::vec3(0.0f));
+	for (size_t k = 0; k < indices.size(); k += 3)
+	{
+		GLuint a = indices[k], b = indices[k + 1], c = indices[k + 2];
+		glm::vec3 n = glm::cross(particles[b].pos - particles[a].pos,
+			particles[c].pos - particles[a].pos);
+		normals[a] += n; normals[b] += n; normals[c] += n;   // bigger triangles count more
+	}
+
+	renderVerts.clear();
+	for (size_t k = 0; k < particles.size(); k++)
+	{
+		glm::vec3 p = particles[k].pos;
+		float len = glm::length(normals[k]);
+		glm::vec3 n = len < 1e-8f ? glm::vec3(0.0f, 0.0f, 1.0f) : normals[k] / len;  // folded flat = no normal
+		renderVerts.insert(renderVerts.end(),
+			{ p.x, p.y, p.z, n.x, n.y, n.z, gridVerts[k * 5 + 3], gridVerts[k * 5 + 4] });
+	}
+}
+
+#pragma endregion
 
 int main()
 {
+#pragma region WindowCreation
 	glfwInit();
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
@@ -100,27 +192,43 @@ int main()
 	gladLoadGL();
 	glViewport(0, 0, WIDTH, HEIGHT);
 	glEnable(GL_DEPTH_TEST);
+#pragma endregion
 
+#pragma region ShaderSetup
 	Shader shaderProgram("Resources/Shaders/flag.vert", "Resources/Shaders/flag.frag");
+#pragma endregion
 
-	std::vector<GLfloat> vertices;
-	std::vector<GLuint> indices;
-	BuildGrid(40, 25, 1.5f, 1.0f, vertices, indices);
-	std::vector<GLfloat> renderVerts;   //for rendering: pos + normal + uv
-	for (size_t k = 0; k < vertices.size(); k += 5)
+#pragma region GridMesh
+	std::vector<GLfloat> vertices;   // pos + uv
+	std::vector<GLuint> indices;     // 2 triangles per cell
+	std::vector<Particle> particles;      // one Particle per vertex
+	std::vector<Link> links;             // one Link per edge
+	std::vector<GLfloat> renderVerts;  // pos + normal + uv, rebuilt each frame
+	BuildGrid(COLS, ROWS, 1.5f, 1.0f, vertices, indices);
+	InitCloth(vertices, COLS, ROWS, particles, links);
+	const float dt = 1.0f / 120.0f;
+
+#ifndef NDEBUG
+	// self-check: 2 s of sim with no wind; fails if the pole moves, links over-stretch, or NaN appears
 	{
-		// pos
-		renderVerts.push_back(vertices[k]); renderVerts.push_back(vertices[k + 1]); renderVerts.push_back(vertices[k + 2]);
-		// normal: flat cloth faces +z for now (Task 2 computes real ones)
-		renderVerts.push_back(0.0f); renderVerts.push_back(0.0f); renderVerts.push_back(1.0f);
-		// uv
-		renderVerts.push_back(vertices[k + 3]); renderVerts.push_back(vertices[k + 4]);
+		std::vector<Particle> test = particles;
+		for (int s = 0; s < 240; s++)
+			StepCloth(test, links, indices, dt, glm::vec3(0.0f), -1, glm::vec3(0.0f));
+		for (size_t k = 0; k < test.size(); k++)
+		{
+			assert(!glm::any(glm::isnan(test[k].pos)));
+			if (test[k].pinned) assert(test[k].pos == particles[k].pos);
+		}
+		for (const Link& l : links)
+			assert(glm::length(test[l.a].pos - test[l.b].pos) / l.rest < 1.25f);
 	}
-	std::cout << "vertices: " << vertices.size() << "  indices: " << indices.size() << std::endl;
+#endif
+    FillRenderVerts(particles, vertices, indices, renderVerts);   // first fill, so the VBO starts at full size
+#pragma endregion
 
+#pragma region FlagBuffers
 	VAO VAO1;
 	VAO1.Bind();
-	//VBO VBO1(vertices.data(), vertices.size() * sizeof(GLfloat));
 	VBO VBO1(renderVerts.data(), renderVerts.size() * sizeof(GLfloat));
 	EBO EBO1(indices.data(), indices.size() * sizeof(GLuint));
 	
@@ -131,8 +239,13 @@ int main()
 	VAO1.Unbind();
 	VBO1.Unbind();
 	EBO1.Unbind();
+#pragma endregion
 
+#pragma region TextureSetup
 	GLuint flagTex = loadTexture("Resources/Textures/flag.jpg");
+#pragma endregion
+
+#pragma region CameraAndLight
 	shaderProgram.Activate();
 	glm::vec3 camPos(0.4f, 0.2f, 2.2f);
 	glm::vec3 lightPos(1.5f, 1.5f, 2.0f);
@@ -142,10 +255,26 @@ int main()
 	GLint camMatrixLoc = glGetUniformLocation(shaderProgram.ID, "camMatrix");
 	GLint camPosLoc = glGetUniformLocation(shaderProgram.ID, "camPos");
 	GLint lightPosLoc = glGetUniformLocation(shaderProgram.ID, "lightPos");
+#pragma endregion
 
+	float lastTime = (float)glfwGetTime();
+	float acc = 0.0f;   // time not yet simulated
 
+#pragma region RenderLoop
 	while (!glfwWindowShouldClose(window))
 	{
+		float now = (float)glfwGetTime();
+		acc += std::min(now - lastTime, 0.05f);   // cap: a stall (window drag) doesn't explode the sim
+		lastTime = now;
+		while (acc >= dt)
+		{
+			StepCloth(particles, links, indices, dt, glm::vec3(0.0f), -1, glm::vec3(0.0f));
+			acc -= dt;
+		}
+		FillRenderVerts(particles, vertices, indices, renderVerts);
+		VBO1.Bind();
+		glBufferSubData(GL_ARRAY_BUFFER, 0, renderVerts.size() * sizeof(GLfloat), renderVerts.data());
+
 		glClearColor(0.0f, 0.0f, 0.0f, 0.0f );
 		glClear(GL_COLOR_BUFFER_BIT);
 
@@ -166,7 +295,9 @@ int main()
 		glfwSwapBuffers(window);
 		glfwPollEvents();
 	}
+#pragma endregion
 
+#pragma region Cleanup
 	VAO1.Delete();
 	VBO1.Delete();
 	EBO1.Delete();
@@ -174,6 +305,6 @@ int main()
 	shaderProgram.Delete();
 	glfwDestroyWindow(window);
 	glfwTerminate();
+#pragma endregion
 	return 0;
-
 }
