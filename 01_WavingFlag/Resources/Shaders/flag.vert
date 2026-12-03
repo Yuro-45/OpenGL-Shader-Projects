@@ -1,24 +1,18 @@
 #version 330 core
 layout (location = 0) in vec3 aPos;
-layout (location = 1) in vec2 aTex;
+layout (location = 1) in vec3 aNormal;
+layout (location = 2) in vec2 aTex;
 
+out vec3 crntPos;
+out vec3 normal;
 out vec2 texCoord;
-uniform float time;
-out float shade;
+
+uniform mat4 camMatrix;
 
 void main()
 {
-        vec3 pos = aPos;
-
-        float frequency = 3.0;   // how many waves across the flag
-        float speed     = 2.0;   // how fast they move
-        float amplitude = 0.02;  // how tall they are
-        float phase = pos.x * frequency + time * speed;   // where along the wave this vertex is
-
-        pos.y += sin(phase) * amplitude;
-
-        gl_Position = vec4(pos, 1.0);
-        texCoord = aTex;
-
-        shade = cos(phase) * aTex.x;   // slope of the wave: -1 facing away, +1 facing the light
+    crntPos  = aPos;          // world position (no model matrix: the cloth lives in world space)
+    normal   = aNormal;
+    texCoord = aTex;
+    gl_Position = camMatrix * vec4(aPos, 1.0);
 }

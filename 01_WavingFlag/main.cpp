@@ -3,6 +3,8 @@
 #include<glad/glad.h>
 #include<GLFW/glfw3.h>
 #include<glm/glm/glm.hpp>
+#include<glm/glm/gtc/matrix_transform.hpp>
+#include<glm/glm/gtc/type_ptr.hpp>
 
 #include"ShaderClass.h"
 #include"VAO.h"
@@ -27,9 +29,9 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
 	}
 }
 
-void BuildGrid(int cols, int rows, float width, float height,
-	std::vector<GLfloat>& vertices, std::vector<GLuint>& indices)
+void BuildGrid(int cols, int rows, float width, float height, std::vector<GLfloat>& vertices, std::vector<GLuint>& indices)
 {
+
 	float cellWidth = width / cols;
 	float cellHeight = height / rows;
 
@@ -76,12 +78,15 @@ void BuildGrid(int cols, int rows, float width, float height,
 
 
 
+
+
 int main()
 {
 	glfwInit();
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
 	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+
 
 	GLFWwindow* window = glfwCreateWindow(WIDTH, HEIGHT, "Waving Flag", NULL, NULL);
 	if (window == NULL)
@@ -94,34 +99,49 @@ int main()
 	glfwSetKeyCallback(window, key_callback);
 	gladLoadGL();
 	glViewport(0, 0, WIDTH, HEIGHT);
+	glEnable(GL_DEPTH_TEST);
 
 	Shader shaderProgram("Resources/Shaders/flag.vert", "Resources/Shaders/flag.frag");
 
 	std::vector<GLfloat> vertices;
 	std::vector<GLuint> indices;
 	BuildGrid(40, 25, 1.5f, 1.0f, vertices, indices);
+	std::vector<GLfloat> renderVerts;   //for rendering: pos + normal + uv
+	for (size_t k = 0; k < vertices.size(); k += 5)
+	{
+		// pos
+		renderVerts.push_back(vertices[k]); renderVerts.push_back(vertices[k + 1]); renderVerts.push_back(vertices[k + 2]);
+		// normal: flat cloth faces +z for now (Task 2 computes real ones)
+		renderVerts.push_back(0.0f); renderVerts.push_back(0.0f); renderVerts.push_back(1.0f);
+		// uv
+		renderVerts.push_back(vertices[k + 3]); renderVerts.push_back(vertices[k + 4]);
+	}
 	std::cout << "vertices: " << vertices.size() << "  indices: " << indices.size() << std::endl;
 
 	VAO VAO1;
 	VAO1.Bind();
-	VBO VBO1(vertices.data(), vertices.size() * sizeof(GLfloat));
+	//VBO VBO1(vertices.data(), vertices.size() * sizeof(GLfloat));
+	VBO VBO1(renderVerts.data(), renderVerts.size() * sizeof(GLfloat));
 	EBO EBO1(indices.data(), indices.size() * sizeof(GLuint));
-	// pos
-	VAO1.LinkAttrib(VBO1, 0, 3, GL_FLOAT, 5 * sizeof(float), (void*)0);
-	// tex
-	VAO1.LinkAttrib(VBO1, 1, 2, GL_FLOAT, 5 * sizeof(float), (void*)(3 * sizeof(float)));
+	
+	VAO1.LinkAttrib(VBO1, 0, 3, GL_FLOAT, 8 * sizeof(float), (void*)0);                   // pos
+	VAO1.LinkAttrib(VBO1, 1, 3, GL_FLOAT, 8 * sizeof(float), (void*)(3 * sizeof(float))); // normal
+	VAO1.LinkAttrib(VBO1, 2, 2, GL_FLOAT, 8 * sizeof(float), (void*)(6 * sizeof(float))); // uv
+
 	VAO1.Unbind();
 	VBO1.Unbind();
 	EBO1.Unbind();
 
 	GLuint flagTex = loadTexture("Resources/Textures/flag.jpg");
 	shaderProgram.Activate();
-	glUniform1i(glGetUniformLocation(shaderProgram.ID, "tex0"), 0);
+	glm::vec3 camPos(0.4f, 0.2f, 2.2f);
+	glm::vec3 lightPos(1.5f, 1.5f, 2.0f);
+	glm::mat4 view = glm::lookAt(camPos, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+	glm::mat4 proj = glm::perspective(glm::radians(45.0f), (float)WIDTH / HEIGHT, 0.1f, 100.0f);
 
-	shaderProgram.Activate();
-	glUniform1i(glGetUniformLocation(shaderProgram.ID, "tex0"), 0);
-
-	GLint timeLoc = glGetUniformLocation(shaderProgram.ID, "time");
+	GLint camMatrixLoc = glGetUniformLocation(shaderProgram.ID, "camMatrix");
+	GLint camPosLoc = glGetUniformLocation(shaderProgram.ID, "camPos");
+	GLint lightPosLoc = glGetUniformLocation(shaderProgram.ID, "lightPos");
 
 
 	while (!glfwWindowShouldClose(window))
@@ -130,7 +150,12 @@ int main()
 		glClear(GL_COLOR_BUFFER_BIT);
 
 		shaderProgram.Activate();
-		glUniform1f(timeLoc, (float)glfwGetTime());
+
+		glUniformMatrix4fv(camMatrixLoc, 1, GL_FALSE, glm::value_ptr(proj * view));
+		glUniform3fv(camPosLoc, 1, glm::value_ptr(camPos));
+		glUniform3fv(lightPosLoc, 1, glm::value_ptr(lightPos));
+
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, flagTex);
