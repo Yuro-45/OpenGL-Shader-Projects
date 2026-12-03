@@ -15,8 +15,10 @@
 #include"Texture.h"
 
 #pragma region GlobalVariables
-const int WIDTH = 800;
+const int WIDTH = 800;    // starting size; the window can be resized freely
 const int HEIGHT = 800;
+int fbWidth = WIDTH;      // current framebuffer size, kept up to date by framebuffer_size_callback
+int fbHeight = HEIGHT;
 const int COLS = 40;   // grid size, used by BuildGrid and InitCloth
 const int ROWS = 25;
 
@@ -28,6 +30,15 @@ struct Link { int a, b; float rest; };                  // keeps particles a and
 #pragma endregion
 
 #pragma region Functions
+// Window resized / maximized / minimized: match the viewport to the new size.
+// Minimized gives 0 x 0; skip glViewport then (the render loop pauses instead).
+void framebuffer_size_callback(GLFWwindow* window, int width, int height)
+{
+	fbWidth = width;
+	fbHeight = height;
+	if (width > 0 && height > 0) glViewport(0, 0, width, height);
+}
+
 void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods)
 {
 	if (action != GLFW_PRESS) return;
@@ -189,8 +200,10 @@ int main()
 	}
 	glfwMakeContextCurrent(window);
 	glfwSetKeyCallback(window, key_callback);
+	glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 	gladLoadGL();
-	glViewport(0, 0, WIDTH, HEIGHT);
+	glfwGetFramebufferSize(window, &fbWidth, &fbHeight);   // can differ from WIDTH x HEIGHT on high-DPI screens
+	glViewport(0, 0, fbWidth, fbHeight);
 	glEnable(GL_DEPTH_TEST);
 #pragma endregion
 
@@ -250,7 +263,6 @@ int main()
 	glm::vec3 camPos(0.4f, 0.2f, 2.2f);
 	glm::vec3 lightPos(1.5f, 1.5f, 2.0f);
 	glm::mat4 view = glm::lookAt(camPos, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-	glm::mat4 proj = glm::perspective(glm::radians(45.0f), (float)WIDTH / HEIGHT, 0.1f, 100.0f);
 
 	GLint camMatrixLoc = glGetUniformLocation(shaderProgram.ID, "camMatrix");
 	GLint camPosLoc = glGetUniformLocation(shaderProgram.ID, "camPos");
@@ -263,6 +275,15 @@ int main()
 #pragma region RenderLoop
 	while (!glfwWindowShouldClose(window))
 	{
+		// minimized: nothing to draw, so sleep until something happens (restore, close)
+		if (fbWidth == 0 || fbHeight == 0)
+		{
+			glfwWaitEvents();
+			continue;
+		}
+		// aspect follows the window, so the flag never stretches
+		glm::mat4 proj = glm::perspective(glm::radians(45.0f), (float)fbWidth / fbHeight, 0.1f, 100.0f);
+
 		float now = (float)glfwGetTime();
 		acc += std::min(now - lastTime, 0.05f);   // cap: a stall (window drag) doesn't explode the sim
 		lastTime = now;
