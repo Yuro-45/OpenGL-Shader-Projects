@@ -27,18 +27,53 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
 	}
 }
 
-
-// ===================== STEP 1 (YOU) =====================
-// Fill `vertices` and `indices` with a grid of cols x rows cells.
-// The flag is centred on screen, `width` x `height` in NDC.
-// Each vertex = 5 floats:  x, y, z,  u, v
-// (Explained in chat)
 void BuildGrid(int cols, int rows, float width, float height,
 	std::vector<GLfloat>& vertices, std::vector<GLuint>& indices)
 {
+	float cellWidth = width / cols;
+	float cellHeight = height / rows;
 
+	// vertices: (cols+1) x (rows+1) points
+	for (int j = 0; j <= rows; j++)        // bottom to top
+	{
+		for (int i = 0; i <= cols; i++)    // left to right
+		{
+			float u = (float)i / cols;          // 0 at left edge, 1 at right
+			float v = (float)j / rows;          // 0 at bottom, 1 at top
+
+			float x = -width / 2.0f + i * cellWidth;   // start at left edge, move right
+			float y = -height / 2.0f + j * cellHeight;  // start at bottom, move up
+
+			vertices.push_back(x);
+			vertices.push_back(y);
+			vertices.push_back(0.0f);   // z: flat for now
+			vertices.push_back(u);
+			vertices.push_back(v);
+		}
+	}
+
+	// indices: 2 triangles per cell (cols x rows cells, so < not <=)
+	for (int j = 0; j < rows; j++)
+	{
+		for (int i = 0; i < cols; i++)
+		{
+			GLuint bottomLeft = j * (cols + 1) + i;   // bottom-left
+			GLuint bottomRight = bottomLeft + 1;               // bottom-right
+			GLuint topLeft = bottomLeft + (cols + 1);      // top-left (one row up)
+			GLuint topRight= topLeft + 1;               // top-right
+
+			// triangle 1
+			indices.push_back(bottomLeft);
+			indices.push_back(bottomRight);
+			indices.push_back(topRight);
+			// triangle 2
+			indices.push_back(bottomLeft);
+			indices.push_back(topRight);
+			indices.push_back(topLeft);
+		}
+	}
 }
-// ========================================================
+
 
 
 int main()
@@ -65,6 +100,7 @@ int main()
 	std::vector<GLfloat> vertices;
 	std::vector<GLuint> indices;
 	BuildGrid(40, 25, 1.5f, 1.0f, vertices, indices);
+	std::cout << "vertices: " << vertices.size() << "  indices: " << indices.size() << std::endl;
 
 	VAO VAO1;
 	VAO1.Bind();
@@ -82,13 +118,20 @@ int main()
 	shaderProgram.Activate();
 	glUniform1i(glGetUniformLocation(shaderProgram.ID, "tex0"), 0);
 
+	shaderProgram.Activate();
+	glUniform1i(glGetUniformLocation(shaderProgram.ID, "tex0"), 0);
+
+	GLint timeLoc = glGetUniformLocation(shaderProgram.ID, "time");
+
 
 	while (!glfwWindowShouldClose(window))
 	{
-		glClearColor(0.07f, 0.13f, 0.17f, 1.0f);
+		glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 		glClear(GL_COLOR_BUFFER_BIT);
 
 		shaderProgram.Activate();
+		glUniform1f(timeLoc, (float)glfwGetTime());
+
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, flagTex);
 
