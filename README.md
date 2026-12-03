@@ -27,7 +27,7 @@ Tiers 1–3 (3D, lighting, model loading) are listed in the plan.
 
 ```
 dependencies/   glad, GLFW (static, vc2022), glm, stb_image — shared by every project
-Common/         ShaderClass, VAO, VBO, EBO, Texture helpers — shared by every project
+Common_Lib/     static library: ShaderClass, VAO, VBO, EBO, Texture, stb, glad
 NN_ProjectName/ one Visual Studio project per idea
   main.cpp
   Resources/Shaders/   .vert / .frag
@@ -37,7 +37,7 @@ NN_ProjectName/ one Visual Studio project per idea
 ## Adding a new project
 
 1. Copy `01_WavingFlag/WavingFlag.vcxproj` into a new `NN_ProjectName/` folder and rename it.
-2. In the copy, give it a new `<ProjectGuid>` and `<ProjectName>`, and update the `main.cpp` / shader file entries.
+2. In the copy, give it a new `<ProjectGuid>` and `<ProjectName>`, and update the `main.cpp` / shader / texture entries.
 3. Add it to the solution (**Add → Existing Project**).
 
-Include and library paths are relative (`..\dependencies`, `..\Common`), so they work unchanged.
+Include and library paths are relative (`..\dependencies`, `..\Common_Lib`) and the copy keeps its reference to `Common_Lib`, so they work unchanged.

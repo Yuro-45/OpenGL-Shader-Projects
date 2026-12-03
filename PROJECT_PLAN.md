@@ -8,7 +8,7 @@ Each tier unlocks when the matching chapter is done in `Computer graphics class/
 Advanced ideas (framebuffers, post-processing, shadows, compute, raymarching…) come **after** the course is finished.
 
 Stack: GLFW + glad + glm + stb_image, GLSL `#version 330 core` — same as the class solution.
-Layout: one VS project per idea in this solution. Reuse `ShaderClass`, `VAO`, `VBO`, `EBO` from OpenGL(self) — copy them into a shared `Common/` folder; don't rewrite them.
+Layout: one VS project per idea in this solution. Reuse `ShaderClass`, `VAO`, `VBO`, `EBO` from OpenGL(self) — copy them into a shared `Common_Lib/` static library; don't rewrite them.
 
 ---
 

@@ -34,7 +34,7 @@
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
-    <IncludePath>$(ProjectDir)..\dependencies\include;$(ProjectDir)..\Common;$(IncludePath)</IncludePath>
+    <IncludePath>$(ProjectDir)..\dependencies\include;$(ProjectDir)..\Common_Lib;$(IncludePath)</IncludePath>
     <LibraryPath>$(ProjectDir)..\dependencies\lib;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup>
@@ -51,25 +51,19 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="..\dependencies\src\glad.c" />
-    <ClCompile Include="..\Common\EBO.cpp" />
-    <ClCompile Include="..\Common\ShaderClass.cpp" />
-    <ClCompile Include="..\Common\stb.cpp" />
-    <ClCompile Include="..\Common\Texture.cpp" />
-    <ClCompile Include="..\Common\VAO.cpp" />
-    <ClCompile Include="..\Common\VBO.cpp" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\Common\EBO.h" />
-    <ClInclude Include="..\Common\ShaderClass.h" />
-    <ClInclude Include="..\Common\Texture.h" />
-    <ClInclude Include="..\Common\VAO.h" />
-    <ClInclude Include="..\Common\VBO.h" />
+    <None Include="Resources\Shaders\flag.vert" />
+    <None Include="Resources\Shaders\flag.frag" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Resources\Shaders\flag.frag" />
-    <None Include="Resources\Shaders\flag.vert" />
+    <Image Include="Resources\Textures\flag.jpg" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Common_Lib\Common_Lib.vcxproj">
+      <Project>{6B1E4C2A-9D37-4F58-8A0E-2C7B5D9F1A64}</Project>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
