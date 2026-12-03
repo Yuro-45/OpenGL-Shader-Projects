@@ -126,20 +126,34 @@ void InitCloth(const std::vector<GLfloat>& gridVerts, int cols, int rows, std::v
 		}
 }
 
-// One physics step. wind / weightIdx / weightDir are unused until Tasks 3 and 4.
+// One physics step. weightIdx / weightDir are unused until Task 4.
 void StepCloth(std::vector<Particle>& particles, const std::vector<Link>& links,
 	const std::vector<GLuint>& indices, float dt, glm::vec3 wind,
 	int weightIdx, glm::vec3 weightDir)
 {
-	const glm::vec3 gravity(0.0f, -9.8f, 0.0f);
+	std::vector<glm::vec3> accel(particles.size(), glm::vec3(0.0f, -9.8f, 0.0f));
+
+	// wind pushes each triangle along its normal: faces turned into the wind get pushed hardest
+	for (size_t k = 0; k < indices.size(); k += 3)
+	{
+		GLuint a = indices[k], b = indices[k + 1], c = indices[k + 2];
+		glm::vec3 cr = glm::cross(particles[b].pos - particles[a].pos,
+			particles[c].pos - particles[a].pos);
+		float len = glm::length(cr);
+		if (len < 1e-8f) continue;                 // folded flat: no direction to push
+		glm::vec3 n = cr / len;
+		glm::vec3 f = n * glm::dot(n, wind) * 1.2f;
+		accel[a] += f; accel[b] += f; accel[c] += f;
+	}
 
 	// 1. move: velocity is just how far it moved last step (times 0.99 damping)
-	for (Particle& p : particles)
+	for (size_t k = 0; k < particles.size(); k++)
 	{
+		Particle& p = particles[k];
 		if (p.pinned) continue;
 		glm::vec3 vel = (p.pos - p.prev) * 0.99f;
 		p.prev = p.pos;
-		p.pos += vel + gravity * dt * dt;
+		p.pos += vel + accel[k] * dt * dt;
 	}
 
 	// 2. pull stretched links back to their rest length
@@ -302,7 +316,8 @@ int main()
 		}
 		while (acc >= dt)
 		{
-			StepCloth(particles, links, indices, dt, glm::vec3(0.0f), -1, glm::vec3(0.0f));
+			glm::vec3 wind(6.0f + 3.0f * sin(now * 0.7f), 0.0f, 1.5f * sin(now * 1.9f));   // gusts
+			StepCloth(particles, links, indices, dt, wind, -1, glm::vec3(0.0f));
 			acc -= dt;
 		}
 		FillRenderVerts(particles, vertices, indices, renderVerts);
