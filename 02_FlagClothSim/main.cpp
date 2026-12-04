@@ -103,16 +103,21 @@ void InitCloth(const std::vector<GLfloat>& gridVerts, int cols, int rows, std::v
 {
 	for (size_t k = 0; k < gridVerts.size(); k += 5)
 	{
-		glm::vec3 p(gridVerts[k], gridVerts[k + 1], gridVerts[k + 2]);
-		int i = (int)(k / 5) % (cols + 1);           // column index
-		particles.push_back({ p, p, i == 0 });       // left column is nailed to the pole
+		glm::vec3 p(gridVerts[k], gridVerts[k + 1], gridVerts[k + 2]);   // starting position from the grid
+		int idx = (int)(k / 5);
+		int i = idx % (cols + 1);                    // column: 0 = left, cols = right
+		int j = idx / (cols + 1);                    // row:    0 = bottom, rows = top
+		bool corner = (j == rows) && (i == 0 || i == cols);
+		particles.push_back({ p, p, corner });       // nailed at the top-left and top-right corners
 	}
 
 	auto addLink = [&](int a, int b)
-		{
-			links.push_back({ a, b, glm::length(particles[a].pos - particles[b].pos) });
-		};
+	{
+		links.push_back({ a, b, glm::length(particles[a].pos - particles[b].pos) });
+	};
+
 	for (int j = 0; j <= rows; j++)
+	{
 		for (int i = 0; i <= cols; i++)
 		{
 			int id = j * (cols + 1) + i;
@@ -124,6 +129,7 @@ void InitCloth(const std::vector<GLfloat>& gridVerts, int cols, int rows, std::v
 				addLink(id + 1, id + cols + 1);                // other diagonal
 			}
 		}
+	}
 }
 
 // One physics step.
@@ -398,7 +404,7 @@ int main()
 		}
 		while (acc >= dt)
 		{
-			glm::vec3 wind(6.0f + 3.0f * sin(now * 0.7f), 0.0f, 1.5f * sin(now * 1.9f));   // gusts
+			glm::vec3 wind(0.0f, 0.0f, 3.0f + 2.0f * sin(now * 0.7f));   // blows through the cloth (towards the camera)
 			StepCloth(particles, links, indices, dt, wind, weight, rayDir, grabbed, grabPos);
 			acc -= dt;
 		}
