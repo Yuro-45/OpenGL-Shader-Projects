@@ -10,3 +10,4 @@ Release/
 *.py
 *.pyc
 __pycache__/
+docs/
