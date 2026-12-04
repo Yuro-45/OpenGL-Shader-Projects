@@ -129,7 +129,8 @@ void InitCloth(const std::vector<GLfloat>& gridVerts, int cols, int rows, std::v
 // One physics step.
 void StepCloth(std::vector<Particle>& particles, const std::vector<Link>& links,
 	const std::vector<GLuint>& indices, float dt, glm::vec3 wind,
-	int weightIdx, glm::vec3 weightDir)
+	int weightIdx, glm::vec3 weightDir,
+	int grabIdx, glm::vec3 grabPos)          // grabIdx = -1: nothing grabbed
 {
 	std::vector<glm::vec3> accel(particles.size(), glm::vec3(0.0f, -9.8f, 0.0f));
 
@@ -169,6 +170,13 @@ void StepCloth(std::vector<Particle>& particles, const std::vector<Link>& links,
 		p.pos += vel + accel[k] * dt * dt;
 	}
 
+	// grabbed particle sits exactly at the cursor; prev = pos so it doesn't build up speed
+	if (grabIdx >= 0)
+	{
+		particles[grabIdx].pos = grabPos;
+		particles[grabIdx].prev = grabPos;
+	}
+
 	// 2. pull stretched links back to their rest length
 	for (int pass = 0; pass < 30; pass++)
 		for (const Link& l : links)
@@ -179,8 +187,11 @@ void StepCloth(std::vector<Particle>& particles, const std::vector<Link>& links,
 			float len = glm::length(d);
 			if (len <= l.rest) continue;               // cloth can fold, only stretch is fixed
 			glm::vec3 fix = d * (len - l.rest) / len;
-			if (a.pinned)      b.pos -= fix;
-			else if (b.pinned) a.pos += fix;
+			bool aFixed = a.pinned || l.a == grabIdx;   // grabbed counts as pinned: neighbours do the moving
+			bool bFixed = b.pinned || l.b == grabIdx;
+			if (aFixed && bFixed) continue;               // both held: nothing can move
+			if (aFixed)      b.pos -= fix;
+			else if (bFixed) a.pos += fix;
 			else { a.pos += fix * 0.5f; b.pos -= fix * 0.5f; }
 		}
 }
@@ -291,7 +302,7 @@ int main()
 	{
 		std::vector<Particle> test = particles;
 		for (int s = 0; s < 240; s++)
-			StepCloth(test, links, indices, dt, glm::vec3(0.0f), -1, glm::vec3(0.0f));
+			StepCloth(test, links, indices, dt, glm::vec3(0.0f), -1, glm::vec3(0.0f), -1, glm::vec3(0.0f));
 		for (size_t k = 0; k < test.size(); k++)
 		{
 			assert(!glm::any(glm::isnan(test[k].pos)));
@@ -338,6 +349,9 @@ int main()
 
 	float lastTime = (float)glfwGetTime();
 	float acc = 0.0f;   // time not yet simulated
+	int grabbed = -1;        // particle held by the mouse, -1 = none
+	float grabT = 0.0f;      // its distance along the cursor ray when grabbed
+	bool wasDown = false;    // left button state last frame, to catch the moment it's pressed
 	float fpsTimer = 0.0f;   // FPS counter: frames counted over ~0.5 s, shown in the title bar
 	int fpsFrames = 0;
 
@@ -358,6 +372,18 @@ int main()
 		CursorRay(window, view, proj, rayOrigin, rayDir);
 		float hitT = 0.0f;
 		int hover = PickParticle(particles, rayOrigin, rayDir, hitT);
+
+		bool down = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+		if (down && !wasDown && hover >= 0 && !particles[hover].pinned)   // just pressed, on the cloth, not the pole
+		{
+			grabbed = hover;
+			grabT = hitT;
+		}
+		if (!down) grabbed = -1;                       // released
+		wasDown = down;
+
+		glm::vec3 grabPos = rayOrigin + rayDir * grabT;   // where the cursor is, at the grab distance
+		int weight = grabbed >= 0 ? -1 : hover;            // no dent while dragging
 		acc += std::min(now - lastTime, 0.05f);   // cap: a stall (window drag) doesn't explode the sim
 		lastTime = now;
 		fpsFrames++;
@@ -373,7 +399,7 @@ int main()
 		while (acc >= dt)
 		{
 			glm::vec3 wind(6.0f + 3.0f * sin(now * 0.7f), 0.0f, 1.5f * sin(now * 1.9f));   // gusts
-			StepCloth(particles, links, indices, dt, wind, hover, rayDir);
+			StepCloth(particles, links, indices, dt, wind, weight, rayDir, grabbed, grabPos);
 			acc -= dt;
 		}
 		FillRenderVerts(particles, vertices, indices, renderVerts);
@@ -389,9 +415,9 @@ int main()
 		glUniform3fv(camPosLoc, 1, glm::value_ptr(camPos));
 		glUniform3fv(lightPosLoc, 1, glm::value_ptr(lightPos));
 
-		glm::vec3 hoverPos = hover >= 0 ? particles[hover].pos : glm::vec3(0.0f);
+		glm::vec3 hoverPos = weight >= 0 ? particles[weight].pos : glm::vec3(0.0f);
 		glUniform3fv(hoverPosLoc, 1, glm::value_ptr(hoverPos));
-		glUniform1f(hoverRadiusLoc, hover >= 0 ? 0.15f : 0.0f);   // 0 = no spot
+		glUniform1f(hoverRadiusLoc, weight >= 0 ? 0.15f : 0.0f);   // 0 = no spot
 
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
