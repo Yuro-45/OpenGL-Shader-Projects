@@ -10,7 +10,7 @@ See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full roadmap.
 | # | Project | Technique | Status |
 |---|---------|-----------|--------|
 | 01 | [Waving Flag](01_WavingFlag) | Grid mesh + `sin()` wave in the vertex shader, fold shading from the wave's slope | Done |
-| 02 | [Flag Cloth Sim](02_FlagClothSim) | Interactive cloth: Verlet particles on the flag's grid, gusting wind, 3D camera + Phong lighting. Waves on its own; hover to dent it, left-drag to grab it (in progress) | In progress |
+| 02 | [Flag Cloth Sim](02_FlagClothSim) | Interactive cloth: Verlet particles on the flag's grid, gusting wind, 3D camera + Phong lighting. Waves on its own; hover to dent it, left-drag to grab and stretch it | Done |
 | 03 | Flashlight Reveal | Mouse-driven fragment mask | Planned |
 | 04 | Scene Transitions | Multi-texture blending, noise dissolve | Planned |
 | 05 | Sprite Sheet Animator | UV offset/scale animation | Planned |
